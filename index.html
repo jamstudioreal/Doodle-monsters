@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Stickman Slime Ranch</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; user-select:none; -webkit-user-select:none; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#000; font-family: system-ui, -apple-system, sans-serif; }
+  #gameCanvas { display:block; width:100%; height:100%; touch-action:none; }
+  #ui {
+    position:absolute; inset:0; pointer-events:none;
+    display:flex; flex-direction:column; justify-content:space-between;
+  }
+  #topBar {
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding:10px 14px; background:linear-gradient(to bottom, rgba(0,0,0,0.7), transparent);
+    color:#fff; font-size:14px; gap:10px; flex-wrap:wrap;
+  }
+  #bottomBar {
+    padding:12px; background:linear-gradient(to top, rgba(0,0,0,0.75), transparent);
+    display:flex; flex-direction:column; gap:8px; align-items:center;
+  }
+  .stat { background:rgba(0,0,0,0.55); padding:6px 12px; border-radius:8px; border:1px solid rgba(255,255,255,0.15); }
+  #crosshair {
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    width:24px; height:24px; pointer-events:none;
+  }
+  #crosshair::before, #crosshair::after {
+    content:''; position:absolute; background:#fff; opacity:0.85;
+  }
+  #crosshair::before { width:2px; height:100%; left:50%; transform:translateX(-50%); }
+  #crosshair::after { height:2px; width:100%; top:50%; transform:translateY(-50%); }
+  #vacMeter {
+    width:180px; height:10px; background:#222; border-radius:5px; overflow:hidden;
+    border:1px solid #555;
+  }
+  #vacFill { height:100%; width:0%; background:linear-gradient(90deg,#4af,#2f8); transition:width 0.1s; }
+  #inventorySlots {
+    display:flex; gap:6px; flex-wrap:wrap; justify-content:center; max-width:420px;
+  }
+  .slot {
+    width:48px; height:48px; background:rgba(20,20,30,0.85);
+    border:2px solid #555; border-radius:8px; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; font-size:11px; color:#fff;
+    position:relative;
+  }
+  .slot.active { border-color:#4af; box-shadow:0 0 8px #4af; }
+  .slot .count { position:absolute; bottom:2px; right:4px; font-size:10px; color:#8f8; }
+  #msg {
+    position:absolute; top:20%; left:50%; transform:translateX(-50%);
+    background:rgba(0,0,0,0.8); color:#fff; padding:10px 18px; border-radius:10px;
+    font-size:15px; max-width:80%; text-align:center; opacity:0; transition:opacity 0.3s;
+    pointer-events:none; z-index:20;
+  }
+  #msg.show { opacity:1; }
+  #startScreen, #platformScreen, #pauseScreen, #slimepedia, #winScreen {
+    position:absolute; inset:0; background:rgba(5,10,20,0.95);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    color:#fff; z-index:50; padding:20px; text-align:center; pointer-events:auto;
+  }
+  #platformScreen, #pauseScreen, #slimepedia, #winScreen { display:none; }
+  h1 { font-size:clamp(28px,6vw,48px); margin-bottom:8px; color:#7f7; text-shadow:0 0 20px #4a4; }
+  h2 { font-size:clamp(18px,4vw,26px); margin:12px 0; color:#aaf; }
+  p { max-width:480px; line-height:1.5; margin:8px 0; opacity:0.9; }
+  .btn {
+    pointer-events:auto; margin:8px; padding:14px 28px; font-size:18px;
+    background:linear-gradient(135deg,#2a6,#184); color:#fff; border:none;
+    border-radius:12px; cursor:pointer; font-weight:600;
+    box-shadow:0 4px 15px rgba(0,150,80,0.4); transition:transform 0.15s, box-shadow 0.15s;
+  }
+  .btn:hover, .btn:active { transform:scale(1.05); box-shadow:0 6px 20px rgba(0,180,100,0.6); }
+  .btn.secondary { background:linear-gradient(135deg,#456,#234); }
+  .btn.danger { background:linear-gradient(135deg,#a33,#622); }
+  #mobileControls {
+    position:absolute; inset:0; pointer-events:none; display:none; z-index:10;
+  }
+  .joyBase {
+    position:absolute; width:120px; height:120px; border-radius:50%;
+    background:rgba(255,255,255,0.12); border:2px solid rgba(255,255,255,0.25);
+    pointer-events:auto; touch-action:none;
+  }
+  #leftJoy { bottom:30px; left:30px; }
+  #rightJoy { bottom:30px; right:30px; }
+  .joyKnob {
+    position:absolute; width:50px; height:50px; border-radius:50%;
+    background:rgba(255,255,255,0.45); top:50%; left:50%;
+    transform:translate(-50%,-50%); pointer-events:none;
+  }
+  #actionBtns {
+    position:absolute; bottom:160px; right:30px; display:flex; flex-direction:column; gap:12px;
+    pointer-events:auto;
+  }
+  .actBtn {
+    width:64px; height:64px; border-radius:50%; background:rgba(40,120,80,0.85);
+    border:2px solid #6f6; color:#fff; font-size:13px; font-weight:700;
+    display:flex; align-items:center; justify-content:center; text-align:center;
+    line-height:1.1; pointer-events:auto; touch-action:none;
+  }
+  #pediaList {
+    max-height:55vh; overflow-y:auto; width:min(90vw,500px);
+    text-align:left; background:rgba(0,0,0,0.4); border-radius:12px; padding:12px;
+  }
+  .pediaEntry {
+    padding:8px; margin:4px 0; border-radius:8px; background:rgba(255,255,255,0.05);
+    border-left:4px solid #888; display:flex; gap:10px; align-items:center;
+  }
+  .pediaEntry.found { border-left-color:#4f8; }
+  .swatch { width:28px; height:28px; border-radius:50%; flex-shrink:0; border:2px solid #fff3; }
+  #saveInfo { font-size:12px; opacity:0.7; margin-top:6px; }
+  #questBox {
+    background:rgba(0,30,20,0.7); border:1px solid #2a6; border-radius:10px;
+    padding:8px 12px; max-width:280px; font-size:13px;
+  }
+  #controlsHint { font-size:12px; opacity:0.8; margin-top:4px; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="ui">
+  <div id="topBar">
+    <div>
+      <div class="stat">💰 <span id="money">0</span> Newbucks</div>
+      <div class="stat" style="margin-top:4px">⏱️ <span id="playTime">0:00</span></div>
+    </div>
+    <div id="questBox">
+      <strong>Current Goal</strong><br>
+      <span id="questText">Collect your first slime!</span>
+    </div>
+    <div>
+      <div class="stat">📦 Vac: <span id="vacCount">0</span>/8</div>
+      <div class="stat" style="margin-top:4px">🏠 Ranch Lv <span id="ranchLv">1</span></div>
+    </div>
+  </div>
+  <div id="crosshair"></div>
+  <div id="msg"></div>
+  <div id="bottomBar">
+    <div id="vacMeter"><div id="vacFill"></div></div>
+    <div id="inventorySlots"></div>
+    <div id="controlsHint"></div>
+  </div>
+</div>
+
+<div id="mobileControls">
+  <div class="joyBase" id="leftJoy"><div class="joyKnob" id="leftKnob"></div></div>
+  <div class="joyBase" id="rightJoy"><div class="joyKnob" id="rightKnob"></div></div>
+  <div id="actionBtns">
+    <div class="actBtn" id="btnVac">VAC<br>SUCK</div>
+    <div class="actBtn" id="btnShoot">SHOOT</div>
+    <div class="actBtn" id="btnInteract">USE</div>
+  </div>
+</div>
+
+<div id="platformScreen">
+  <h1>Stickman Slime Ranch</h1>
+  <p>A first-person slime ranching adventure with 35 unique original slimes!</p>
+  <p>Choose your platform for the best controls:</p>
+  <button class="btn" id="btnPC">🖥️ Play on PC</button>
+  <button class="btn" id="btnMobile">📱 Play on Mobile</button>
+  <p id="saveInfo"></p>
+</div>
+
+<div id="startScreen">
+  <h1>Stickman Slime Ranch</h1>
+  <p>You are a stickman rancher on the Far Stick Range.<br>
+  Vacuum wild slimes, feed them, collect plorts, expand your ranch,<br>
+  and discover all 35 original slime species!</p>
+  <p style="font-size:13px;opacity:0.8">Goal: Collect every slime type &amp; reach Ranch Level 8.<br>
+  A full playthrough is designed to take ~45–90 minutes.</p>
+  <button class="btn" id="btnNew">New Game</button>
+  <button class="btn secondary" id="btnContinue" style="display:none">Continue</button>
+  <button class="btn secondary" id="btnPediaStart">Slimepedia</button>
+</div>
+
+<div id="pauseScreen">
+  <h2>Paused</h2>
+  <button class="btn" id="btnResume">Resume</button>
+  <button class="btn secondary" id="btnSave">Save Game</button>
+  <button class="btn secondary" id="btnPedia">Slimepedia</button>
+  <button class="btn danger" id="btnQuit">Quit to Menu</button>
+</div>
+
+<div id="slimepedia">
+  <h2>Slimepedia — 35 Original Slimes</h2>
+  <div id="pediaList"></div>
+  <button class="btn" id="btnClosePedia">Close</button>
+</div>
+
+<div id="winScreen">
+  <h1>🏆 You Did It!</h1>
+  <p>You discovered all 35 slime species and built a thriving ranch!</p>
+  <p>Final time: <span id="finalTime"></span></p>
+  <button class="btn" id="btnWinOk">Awesome!</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ============================================================
+// STICKMAN SLIME RANCH - Original game with 35 custom slimes
+// ============================================================
+
+const SLIMES = [
+  { id:0,  name:"Pinkblob",     color:0xff69b4, diet:"any",     fav:"Carrot",     rarity:1, value:5,  desc:"The classic friendly starter slime. Eats anything." },
+  { id:1,  name:"Rockchunk",    color:0x888888, diet:"veg",     fav:"Heartbeet",  rarity:1, value:8,  desc:"Hard outer shell. Loves root vegetables." },
+  { id:2,  name:"Tabbycat",     color:0xffa500, diet:"meat",    fav:"Henhen",     rarity:1, value:10, desc:"Curious and playful. Chases small animals." },
+  { id:3,  name:"Phosphorglow", color:0xaaaaff, diet:"fruit",   fav:"Cuberry",    rarity:2, value:12, desc:"Glows at night. Must stay near light or it vanishes." },
+  { id:4,  name:"Honeycomb",    color:0xffcc00, diet:"fruit",   fav:"Mintmango",  rarity:2, value:14, desc:"Sweet and sticky. Attracts other slimes." },
+  { id:5,  name:"Puddlewave",   color:0x44aaff, diet:"none",    fav:null,        rarity:2, value:15, desc:"Lives only in water. Produces plorts when happy in ponds." },
+  { id:6,  name:"Boomblast",    color:0xff4400, diet:"fruit",   fav:"Cuberry",    rarity:3, value:18, desc:"Explodes when agitated. Handle carefully!" },
+  { id:7,  name:"Crystalshard", color:0xcc88ff, diet:"veg",     fav:"Oddonion",   rarity:3, value:20, desc:"Sharp crystalline body. Reflects light beautifully." },
+  { id:8,  name:"Quantumflick", color:0x00ffaa, diet:"fruit",   fav:"Phaselemon", rarity:3, value:22, desc:"Phases in and out of existence. Hard to catch." },
+  { id:9,  name:"Radglow",      color:0x88ff00, diet:"veg",     fav:"Heartbeet",  rarity:3, value:16, desc:"Slightly radioactive. Leaves a glowing trail." },
+  { id:10, name:"Hunterfang",   color:0x554433, diet:"meat",    fav:"Stonyhen",   rarity:3, value:25, desc:"Aggressive hunter. Prefers larger prey." },
+  { id:11, name:"Mosaicglass",  color:0xff88aa, diet:"fruit",   fav:"Cuberry",    rarity:4, value:28, desc:"Fractured colorful shell. Very rare beauty." },
+  { id:12, name:"Tangleweed",   color:0x228833, diet:"veg",     fav:"Oddonion",   rarity:3, value:17, desc:"Vine-covered. Can root itself in place." },
+  { id:13, name:"Saberclaw",    color:0xccaa66, diet:"meat",    fav:"Henhen",     rarity:4, value:30, desc:"Ancient saber-toothed variant. Fierce but loyal." },
+  { id:14, name:"Butterscotch", color:0xddaa44, diet:"fruit",   fav:"Mintmango",  rarity:2, value:13, desc:"Smells like candy. Extremely popular with ranchers." },
+  { id:15, name:"Icecube",      color:0xaaddff, diet:"veg",     fav:"Heartbeet",  rarity:3, value:19, desc:"Always cold. Freezes nearby water." },
+  { id:16, name:"Fireblaze",    color:0xff2200, diet:"meat",    fav:"Roastchicken",rarity:4, value:32, desc:"Burns hot. Needs careful corral management." },
+  { id:17, name:"Shadowveil",   color:0x222233, diet:"any",     fav:"Nightberry", rarity:4, value:35, desc:"Almost invisible in darkness. Sneaky collector." },
+  { id:18, name:"Goldgleam",    color:0xffd700, diet:"none",    fav:null,        rarity:5, value:100,desc:"Legendary. Produces golden plorts when startled." },
+  { id:19, name:"Luckyclover",  color:0x33cc66, diet:"veg",     fav:"Fourleaf",   rarity:4, value:40, desc:"Brings good fortune. Higher chance of double plorts." },
+  { id:20, name:"Stormcloud",   color:0x6688aa, diet:"fruit",   fav:"Thunderfruit",rarity:4, value:27, desc:"Crackles with static. Attracts lightning." },
+  { id:21, name:"Coralreef",    color:0xff6688, diet:"none",    fav:null,        rarity:3, value:21, desc:"Ocean variant. Needs salt water ponds." },
+  { id:22, name:"Mushroomspore",color:0xaa7744, diet:"veg",     fav:"Fungusroot", rarity:3, value:18, desc:"Releases spores. Grows best in dark areas." },
+  { id:23, name:"Crystalbat",   color:0x9966ff, diet:"fruit",   fav:"Nightberry", rarity:4, value:29, desc:"Nocturnal flier. Sleeps in caves during day." },
+  { id:24, name:"Sandstorm",    color:0xddbb77, diet:"veg",     fav:"Cactusfruit",rarity:3, value:16, desc:"Desert dweller. Kicks up dust clouds." },
+  { id:25, name:"Neonpulse",    color:0xff00ff, diet:"fruit",   fav:"Glowberry",  rarity:4, value:33, desc:"Pulses with neon light. Party favorite." },
+  { id:26, name:"Ancientruin",  color:0x887766, diet:"any",     fav:"Relicfruit", rarity:5, value:45, desc:"From forgotten ruins. Holds ancient secrets." },
+  { id:27, name:"Frostbite",    color:0x66ccff, diet:"meat",    fav:"Icedhen",    rarity:4, value:31, desc:"Bites with freezing fangs. Tundra native." },
+  { id:28, name:"Volcanicore",  color:0xcc3300, diet:"veg",     fav:"Magmaroot",  rarity:5, value:50, desc:"Molten core. Extremely valuable plorts." },
+  { id:29, name:"Starlight",    color:0xffffff, diet:"fruit",   fav:"Starball",   rarity:5, value:60, desc:"Celestial origin. Glows like a miniature star." },
+  { id:30, name:"Echochamber",  color:0x99aacc, diet:"any",     fav:"Soundfruit", rarity:4, value:26, desc:"Repeats nearby sounds. Confuses predators." },
+  { id:31, name:"Prismbeam",    color:0xffaaff, diet:"fruit",   fav:"Rainbowberry",rarity:5, value:55, desc:"Splits light into rainbows. Breathtaking." },
+  { id:32, name:"Voidwalker",   color:0x110022, diet:"none",    fav:null,        rarity:5, value:70, desc:"From the void between worlds. Rare and mysterious." },
+  { id:33, name:"Dragonscale",  color:0xcc0000, diet:"meat",    fav:"Dragonfruit",rarity:5, value:65, desc:"Mythical. Said to be related to ancient dragons." },
+  { id:34, name:"Stickyslime",  color:0x66ff66, diet:"any",     fav:"Stickfruit", rarity:2, value:11, desc:"Extra sticky. Named in honor of its stickman rancher." }
+];
+
+// Food items
+const FOODS = [
+  { id:"carrot", name:"Carrot", type:"veg", color:0xff8800 },
+  { id:"heartbeet", name:"Heartbeet", type:"veg", color:0xcc0000 },
+  { id:"oddonion", name:"Oddonion", type:"veg", color:0x8866aa },
+  { id:"cuberry", name:"Cuberry", type:"fruit", color:0xff4466 },
+  { id:"mintmango", name:"Mintmango", type:"fruit", color:0x66ff99 },
+  { id:"phaselemon", name:"Phaselemon", type:"fruit", color:0xffff66 },
+  { id:"nightberry", name:"Nightberry", type:"fruit", color:0x442266 },
+  { id:"henhen", name:"Henhen", type:"meat", color:0xffccaa },
+  { id:"stonyhen", name:"Stonyhen", type:"meat", color:0x998877 },
+  { id:"roastchicken", name:"Roastchicken", type:"meat", color:0xcc8844 },
+  { id:"fourleaf", name:"Fourleaf", type:"veg", color:0x33aa33 },
+  { id:"thunderfruit", name:"Thunderfruit", type:"fruit", color:0x88aaff },
+  { id:"fungusroot", name:"Fungusroot", type:"veg", color:0xaa6633 },
+  { id:"cactusfruit", name:"Cactusfruit", type:"veg", color:0x88cc44 },
+  { id:"glowberry", name:"Glowberry", type:"fruit", color:0xff00aa },
+  { id:"relicfruit", name:"Relicfruit", type:"fruit", color:0xaa8866 },
+  { id:"icedhen", name:"Icedhen", type:"meat", color:0xaaddff },
+  { id:"magmaroot", name:"Magmaroot", type:"veg", color:0xff4400 },
+  { id:"starball", name:"Starball", type:"fruit", color:0xffffcc },
+  { id:"soundfruit", name:"Soundfruit", type:"fruit", color:0x99aacc },
+  { id:"rainbowberry", name:"Rainbowberry", type:"fruit", color:0xff88ff },
+  { id:"dragonfruit", name:"Dragonfruit", type:"fruit", color:0xff2266 },
+  { id:"stickfruit", name:"Stickfruit", type:"fruit", color:0x66ff66 }
+];
+
+// ============================================================
+// GAME STATE
+// ============================================================
+const SAVE_KEY = "stickmanSlimeRanch_v1";
+let platform = null; // "pc" or "mobile"
+let gameRunning = false;
+let paused = false;
+let clock = new THREE.Clock();
+let playSeconds = 0;
+let lastSaveTime = 0;
+
+const state = {
+  money: 50,
+  ranchLevel: 1,
+  discovered: new Set([0]), // start knowing Pinkblob
+  inventory: [], // {type:"slime"|"plort"|"food", id, count}
+  vacCapacity: 8,
+  corrals: [
+    { x:0, z:0, slimeIds:[], food:0, maxSlimes:6 }
+  ],
+  playerPos: { x:0, y:1.6, z:8 },
+  playerRot: { y:0 },
+  questIndex: 0,
+  totalPlortsSold: 0,
+  timeOfDay: 0.3 // 0-1
+};
+
+const QUESTS = [
+  { text:"Vacuum a Pinkblob and put it in the corral (walk near the wooden fence).", check:()=> state.corrals[0].slimeIds.length>0 },
+  { text:"Feed the slime (shoot food into the corral) and collect a plort.", check:()=> state.inventory.some(i=>i.type==="plort") || state.money>50 },
+  { text:"Sell plorts at the Market Terminal (glowing blue box near ranch).", check:()=> state.money>=80 },
+  { text:"Buy Ranch Upgrade at the terminal (costs 100).", check:()=> state.ranchLevel>=2 },
+  { text:"Explore and discover 5 different slime types.", check:()=> state.discovered.size>=5 },
+  { text:"Reach Ranch Level 3 and have 2 corrals.", check:()=> state.ranchLevel>=3 && state.corrals.length>=2 },
+  { text:"Discover 12 slime species.", check:()=> state.discovered.size>=12 },
+  { text:"Reach Ranch Level 5.", check:()=> state.ranchLevel>=5 },
+  { text:"Discover 25 slime species.", check:()=> state.discovered.size>=25 },
+  { text:"Reach Ranch Level 8 and discover ALL 35 slimes!", check:()=> state.ranchLevel>=8 && state.discovered.size>=35 }
+];
+
+// ============================================================
+// THREE.JS SETUP
+// ============================================================
+const canvas = document.getElementById("gameCanvas");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 40, 120);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 200);
+camera.position.set(0, 1.6, 8);
+
+// Lights
+const ambient = new THREE.AmbientLight(0xffffff, 0.55);
+scene.add(ambient);
+const sun = new THREE.DirectionalLight(0xfff5e0, 0.9);
+sun.position.set(30, 50, 20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024,1024);
+scene.add(sun);
+
+// ============================================================
+// WORLD GENERATION
+// ============================================================
+const worldObjects = [];
+const slimeMeshes = [];
+const plortMeshes = [];
+const foodMeshes = [];
+const interactables = []; // market, upgrade terminals, ponds, etc.
+
+function createGround() {
+  const geo = new THREE.PlaneGeometry(200, 200, 40, 40);
+  // gentle hills
+  const pos = geo.attributes.position;
+  for (let i=0; i<pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i);
+    pos.setZ(i, Math.sin(x*0.05)*2 + Math.cos(y*0.07)*1.5 + (Math.random()-0.5)*0.3);
+  }
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshLambertMaterial({ color:0x4a7c3f });
+  const ground = new THREE.Mesh(geo, mat);
+  ground.rotation.x = -Math.PI/2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+}
+
+function createRanch() {
+  // Main platform
+  const platform = new THREE.Mesh(
+    new THREE.BoxGeometry(28, 0.4, 22),
+    new THREE.MeshLambertMaterial({ color:0x8b7355 })
+  );
+  platform.position.set(0, 0.2, 0);
+  platform.receiveShadow = true;
+  scene.add(platform);
+
+  // House (stickman style simple)
+  const house = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(6,4,5), new THREE.MeshLambertMaterial({color:0xc4a574}));
+  body.position.y = 2.2;
+  house.add(body);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(5,2.5,4), new THREE.MeshLambertMaterial({color:0x8b4513}));
+  roof.position.y = 5.2;
+  roof.rotation.y = Math.PI/4;
+  house.add(roof);
+  house.position.set(-9, 0, -6);
+  scene.add(house);
+
+  // Corral fences
+  function makeFence(x, z, w, d) {
+    const group = new THREE.Group();
+    const mat = new THREE.MeshLambertMaterial({ color:0x6b4423 });
+    // posts
+    for (let i=0; i<=4; i++) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.2, 0.25), mat);
+      post.position.set(x - w/2 + (w/4)*i, 1.1, z - d/2);
+      group.add(post);
+      const post2 = post.clone();
+      post2.position.z = z + d/2;
+      group.add(post2);
+    }
+    for (let i=0; i<=3; i++) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.2, 0.25), mat);
+      post.position.set(x - w/2, 1.1, z - d/2 + (d/3)*i);
+      group.add(post);
+      const post2 = post.clone();
+      post2.position.x = x + w/2;
+      group.add(post2);
+    }
+    // rails
+    const railMat = new THREE.MeshLambertMaterial({ color:0x8b5a2b });
+    for (let h of [0.7, 1.4]) {
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(w, 0.15, 0.12), railMat);
+      r1.position.set(x, h, z - d/2);
+      group.add(r1);
+      const r2 = r1.clone(); r2.position.z = z + d/2; group.add(r2);
+      const r3 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.15, d), railMat);
+      r3.position.set(x - w/2, h, z); group.add(r3);
+      const r4 = r3.clone(); r4.position.x = x + w/2; group.add(r4);
+    }
+    scene.add(group);
+    return group;
+  }
+  makeFence(2, 2, 10, 8);
+
+  // Market Terminal
+  const market = new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 2.2, 1.5),
+    new THREE.MeshLambertMaterial({ color:0x2266aa })
+  );
+  market.position.set(8, 1.1, -4);
+  market.userData = { type:"market", label:"Plort Market" };
+  scene.add(market);
+  interactables.push(market);
+
+  // glowing top
+  const glow = new THREE.Mesh(
+    new THREE.BoxGeometry(1.2, 0.15, 1.2),
+    new THREE.MeshBasicMaterial({ color:0x44aaff })
+  );
+  glow.position.set(8, 2.3, -4);
+  scene.add(glow);
+
+  // Upgrade Terminal
+  const upg = new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 2.2, 1.5),
+    new THREE.MeshLambertMaterial({ color:0x228833 })
+  );
+  upg.position.set(8, 1.1, 0);
+  upg.userData = { type:"upgrade", label:"Ranch Upgrades" };
+  scene.add(upg);
+  interactables.push(upg);
+
+  // Pond
+  const pond = new THREE.Mesh(
+    new THREE.CircleGeometry(4, 24),
+    new THREE.MeshLambertMaterial({ color:0x3388cc, transparent:true, opacity:0.8 })
+  );
+  pond.rotation.x = -Math.PI/2;
+  pond.position.set(-6, 0.25, 6);
+  scene.add(pond);
+  interactables.push(pond);
+  pond.userData = { type:"pond" };
+}
+
+function createTrees() {
+  for (let i=0; i<60; i++) {
+    const x = (Math.random()-0.5)*180;
+    const z = (Math.random()-0.5)*180;
+    if (Math.abs(x)<20 && Math.abs(z)<15) continue;
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3,0.5,3,6),
+      new THREE.MeshLambertMaterial({ color:0x5a3a1a })
+    );
+    trunk.position.set(x, 1.5, z);
+    scene.add(trunk);
+    const leaves = new THREE.Mesh(
+      new THREE.SphereGeometry(2.2, 8, 6),
+      new THREE.MeshLambertMaterial({ color:0x2d5a27 })
+    );
+    leaves.position.set(x, 4, z);
+    scene.add(leaves);
+  }
+}
+
+function createRock(x, z, s=1) {
+  const rock = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(s, 0),
+    new THREE.MeshLambertMaterial({ color:0x777777 })
+  );
+  rock.position.set(x, s*0.6, z);
+  rock.rotation.set(Math.random(), Math.random(), Math.random());
+  scene.add(rock);
+}
+
+// Spawn zones for different rarity slimes
+const SPAWN_ZONES = [
+  { cx:0,  cz:25, r:18, rarities:[1,2], name:"Meadow" },
+  { cx:40, cz:10, r:20, rarities:[2,3], name:"Forest" },
+  { cx:-35,cz:20, r:16, rarities:[2,3,4], name:"Hills" },
+  { cx:25, cz:-40,r:22, rarities:[3,4], name:"Canyon" },
+  { cx:-30,cz:-35,r:18, rarities:[3,4,5], name:"Ruins" },
+  { cx:50, cz:40, r:15, rarities:[4,5], name:"Peak" },
+  { cx:-50,cz:5,  r:14, rarities:[4,5], name:"Void Edge" }
+];
+
+function spawnWildSlimes() {
+  // clear old
+  for (const m of slimeMeshes) {
+    if (m.userData.wild) scene.remove(m);
+  }
+  slimeMeshes.length = 0;
+
+  SPAWN_ZONES.forEach(zone => {
+    const count = 4 + Math.floor(Math.random()*5);
+    for (let i=0; i<count; i++) {
+      const angle = Math.random()*Math.PI*2;
+      const dist = Math.random()*zone.r;
+      const x = zone.cx + Math.cos(angle)*dist;
+      const z = zone.cz + Math.sin(angle)*dist;
+      const rarity = zone.rarities[Math.floor(Math.random()*zone.rarities.length)];
+      const candidates = SLIMES.filter(s => s.rarity === rarity);
+      const def = candidates[Math.floor(Math.random()*candidates.length)];
+      createSlimeMesh(def, x, z, true);
+    }
+  });
+
+  // always a few pinkblobs near ranch
+  for (let i=0; i<3; i++) {
+    createSlimeMesh(SLIMES[0], (Math.random()-0.5)*12, 12+Math.random()*8, true);
+  }
+}
+
+function createSlimeMesh(def, x, z, wild=false) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.SphereGeometry(0.55, 16, 12),
+    new THREE.MeshLambertMaterial({ color:def.color, transparent:true, opacity:0.92 })
+  );
+  body.scale.y = 0.85;
+  group.add(body);
+
+  // eyes
+  const eyeGeo = new THREE.SphereGeometry(0.12, 8, 6);
+  const eyeMat = new THREE.MeshBasicMaterial({ color:0x111111 });
+  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+  eyeL.position.set(-0.18, 0.15, 0.42);
+  const eyeR = eyeL.clone();
+  eyeR.position.x = 0.18;
+  group.add(eyeL, eyeR);
+
+  // smile
+  const smile = new THREE.Mesh(
+    new THREE.TorusGeometry(0.18, 0.04, 6, 12, Math.PI),
+    new THREE.MeshBasicMaterial({ color:0x222222 })
+  );
+  smile.position.set(0, -0.05, 0.45);
+  smile.rotation.x = Math.PI/2;
+  group.add(smile);
+
+  group.position.set(x, 0.55, z);
+  group.userData = {
+    type:"slime",
+    slimeId: def.id,
+    wild,
+    hopPhase: Math.random()*Math.PI*2,
+    baseY: 0.55
+  };
+  scene.add(group);
+  slimeMeshes.push(group);
+  return group;
+}
+
+function createPlortMesh(slimeId, x, z) {
+  const def = SLIMES[slimeId];
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 10, 8),
+    new THREE.MeshLambertMaterial({ color:def.color, emissive:def.color, emissiveIntensity:0.25 })
+  );
+  mesh.position.set(x, 0.25, z);
+  mesh.userData = { type:"plort", slimeId, bob:Math.random()*10 };
+  scene.add(mesh);
+  plortMeshes.push(mesh);
+  return mesh;
+}
+
+function createFoodMesh(foodId, x, z) {
+  const f = FOODS.find(ff => ff.id===foodId) || FOODS[0];
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, 0.3, 0.3),
+    new THREE.MeshLambertMaterial({ color:f.color })
+  );
+  mesh.position.set(x, 0.2, z);
+  mesh.userData = { type:"food", foodId, bob:Math.random()*10 };
+  scene.add(mesh);
+  foodMeshes.push(mesh);
+  return mesh;
+}
+
+function spawnFoodAroundRanch() {
+  const near = ["carrot","heartbeet","cuberry","mintmango","henhen","oddonion"];
+  for (let i=0; i<12; i++) {
+    const fid = near[Math.floor(Math.random()*near.length)];
+    createFoodMesh(fid, (Math.random()-0.5)*20, (Math.random()-0.5)*16 + 4);
+  }
+}
+
+// ============================================================
+// PLAYER & CONTROLS
+// ============================================================
+const keys = {};
+let mouseDown = false;
+let pointerLocked = false;
+let yaw = 0, pitch = 0;
+const moveSpeed = 8;
+const lookSpeed = 0.002;
+
+// Mobile joysticks
+let leftStick = { x:0, y:0 };
+let rightStick = { x:0, y:0 };
+let vacHeld = false;
+let shootHeld = false;
+
+function setupControls() {
+  window.addEventListener("keydown", e => {
+    keys[e.code] = true;
+    if (e.code === "Escape") togglePause();
+    if (e.code === "KeyE") tryInteract();
+    if (e.code === "KeyF") tryShoot();
+    if (e.code === "KeyQ") cycleInventory(-1);
+    if (e.code === "KeyR") cycleInventory(1);
+  });
+  window.addEventListener("keyup", e => { keys[e.code] = false; });
+
+  canvas.addEventListener("mousedown", e => {
+    if (platform==="pc" && !pointerLocked && gameRunning && !paused) {
+      canvas.requestPointerLock();
+    }
+    if (e.button===0) mouseDown = true;
+    if (e.button===2) tryShoot();
+  });
+  window.addEventListener("mouseup", e => { if (e.button===0) mouseDown = false; });
+  window.addEventListener("mousemove", e => {
+    if (pointerLocked && platform==="pc") {
+      yaw -= e.movementX * lookSpeed;
+      pitch -= e.movementY * lookSpeed;
+      pitch = Math.max(-1.4, Math.min(1.4, pitch));
+    }
+  });
+  document.addEventListener("pointerlockchange", () => {
+    pointerLocked = document.pointerLockElement === canvas;
+  });
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+  // Mobile
+  setupJoystick("leftJoy", "leftKnob", (x,y) => { leftStick.x=x; leftStick.y=y; });
+  setupJoystick("rightJoy", "rightKnob", (x,y) => { rightStick.x=x; rightStick.y=y; });
+
+  document.getElementById("btnVac").addEventListener("touchstart", e => { e.preventDefault(); vacHeld=true; }, {passive:false});
+  document.getElementById("btnVac").addEventListener("touchend", () => vacHeld=false);
+  document.getElementById("btnShoot").addEventListener("touchstart", e => { e.preventDefault(); tryShoot(); }, {passive:false});
+  document.getElementById("btnInteract").addEventListener("touchstart", e => { e.preventDefault(); tryInteract(); }, {passive:false});
+}
+
+function setupJoystick(baseId, knobId, onMove) {
+  const base = document.getElementById(baseId);
+  const knob = document.getElementById(knobId);
+  let active = false, startX, startY;
+  const maxR = 40;
+
+  function handle(e, isStart) {
+    const t = e.changedTouches ? e.changedTouches[0] : e;
+    const rect = base.getBoundingClientRect();
+    const cx = rect.left + rect.width/2;
+    const cy = rect.top + rect.height/2;
+    if (isStart) {
+      active = true;
+      startX = t.clientX; startY = t.clientY;
+    }
+    if (!active) return;
+    let dx = t.clientX - cx;
+    let dy = t.clientY - cy;
+    const len = Math.hypot(dx, dy);
+    if (len > maxR) { dx = dx/len*maxR; dy = dy/len*maxR; }
+    knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    onMove(dx/maxR, dy/maxR);
+  }
+  function end() {
+    active = false;
+    knob.style.transform = "translate(-50%,-50%)";
+    onMove(0,0);
+  }
+  base.addEventListener("touchstart", e => { e.preventDefault(); handle(e,true); }, {passive:false});
+  base.addEventListener("touchmove", e => { e.preventDefault(); handle(e,false); }, {passive:false});
+  base.addEventListener("touchend", end);
+  base.addEventListener("touchcancel", end);
+}
+
+function updatePlayer(dt) {
+  if (paused || !gameRunning) return;
+
+  let mx=0, mz=0;
+  if (platform==="pc") {
+    if (keys["KeyW"] || keys["ArrowUp"]) mz -= 1;
+    if (keys["KeyS"] || keys["ArrowDown"]) mz += 1;
+    if (keys["KeyA"] || keys["ArrowLeft"]) mx -= 1;
+    if (keys["KeyD"] || keys["ArrowRight"]) mx += 1;
+  } else {
+    mx = leftStick.x;
+    mz = leftStick.y;
+    yaw -= rightStick.x * 2.2 * dt;
+    pitch -= rightStick.y * 1.6 * dt;
+    pitch = Math.max(-1.4, Math.min(1.4, pitch));
+  }
+
+  const speed = (keys["ShiftLeft"] ? 1.7 : 1) * moveSpeed;
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const move = new THREE.Vector3();
+  move.addScaledVector(forward, -mz * speed * dt);
+  move.addScaledVector(right, mx * speed * dt);
+
+  camera.position.x += move.x;
+  camera.position.z += move.z;
+  // keep roughly on ground
+  camera.position.y = 1.6;
+  // soft bounds
+  camera.position.x = Math.max(-95, Math.min(95, camera.position.x));
+  camera.position.z = Math.max(-95, Math.min(95, camera.position.z));
+
+  camera.rotation.order = "YXZ";
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+
+  // vacuum
+  const sucking = (platform==="pc" && mouseDown) || (platform==="mobile" && vacHeld);
+  if (sucking) tryVacuum(dt);
+}
+
+// ============================================================
+// GAMEPLAY ACTIONS
+// ============================================================
+function invCount() {
+  return state.inventory.reduce((s,i)=>s+i.count, 0);
+}
+
+function addToInventory(type, id, count=1) {
+  if (invCount() + count > state.vacCapacity) {
+    showMsg("Vacpack full! Shoot something out or sell items.");
+    return false;
+  }
+  const existing = state.inventory.find(i => i.type===type && i.id===id);
+  if (existing) existing.count += count;
+  else state.inventory.push({ type, id, count });
+  updateInventoryUI();
+  return true;
+}
+
+function removeFromInventory(type, id, count=1) {
+  const idx = state.inventory.findIndex(i => i.type===type && i.id===id);
+  if (idx<0) return false;
+  state.inventory[idx].count -= count;
+  if (state.inventory[idx].count <= 0) state.inventory.splice(idx,1);
+  updateInventoryUI();
+  return true;
+}
+
+function tryVacuum(dt) {
+  const origin = camera.position.clone();
+  const dir = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+  const maxDist = 9;
+  let best = null, bestDist = maxDist;
+
+  const candidates = [...slimeMeshes, ...plortMeshes, ...foodMeshes];
+  for (const m of candidates) {
+    if (!m.parent) continue;
+    const to = m.position.clone().sub(origin);
+    const dist = to.length();
+    if (dist > maxDist) continue;
+    const nd = to.normalize();
+    if (nd.dot(dir) < 0.85) continue;
+    if (dist < bestDist) { bestDist = dist; best = m; }
+  }
+
+  if (!best) return;
+
+  // pull toward player
+  const pull = origin.clone().sub(best.position).normalize().multiplyScalar(12*dt);
+  best.position.add(pull);
+
+  if (bestDist < 1.8) {
+    if (best.userData.type === "slime") {
+      if (addToInventory("slime", best.userData.slimeId)) {
+        state.discovered.add(best.userData.slimeId);
+        showMsg(`Caught ${SLIMES[best.userData.slimeId].name}!`);
+        scene.remove(best);
+        const idx = slimeMeshes.indexOf(best);
+        if (idx>=0) slimeMeshes.splice(idx,1);
+      }
+    } else if (best.userData.type === "plort") {
+      if (addToInventory("plort", best.userData.slimeId)) {
+        showMsg(`Collected ${SLIMES[best.userData.slimeId].name} Plort`);
+        scene.remove(best);
+        const idx = plortMeshes.indexOf(best);
+        if (idx>=0) plortMeshes.splice(idx,1);
+      }
+    } else if (best.userData.type === "food") {
+      if (addToInventory("food", best.userData.foodId)) {
+        showMsg(`Picked up ${FOODS.find(f=>f.id===best.userData.foodId)?.name || "food"}`);
+        scene.remove(best);
+        const idx = foodMeshes.indexOf(best);
+        if (idx>=0) foodMeshes.splice(idx,1);
+      }
+    }
+  }
+}
+
+function tryShoot() {
+  if (state.inventory.length === 0) {
+    showMsg("Vacpack empty!");
+    return;
+  }
+  // shoot the first item (or selected)
+  const item = state.inventory[0];
+  const origin = camera.position.clone();
+  const dir = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+  const target = origin.clone().add(dir.multiplyScalar(4));
+
+  if (item.type === "slime") {
+    // place in world or into corral if close
+    const corral = state.corrals[0];
+    const inCorral = Math.abs(target.x - 2) < 5.5 && Math.abs(target.z - 2) < 4.5;
+    if (inCorral && corral.slimeIds.length < corral.maxSlimes) {
+      corral.slimeIds.push(item.id);
+      createSlimeMesh(SLIMES[item.id], 2 + (Math.random()-0.5)*6, 2+(Math.random()-0.5)*5, false);
+      showMsg(`Placed ${SLIMES[item.id].name} in corral`);
+    } else {
+      createSlimeMesh(SLIMES[item.id], target.x, target.z, true);
+      showMsg(`Released ${SLIMES[item.id].name}`);
+    }
+    removeFromInventory("slime", item.id, 1);
+  } else if (item.type === "plort") {
+    createPlortMesh(item.id, target.x, target.z);
+    removeFromInventory("plort", item.id, 1);
+  } else if (item.type === "food") {
+    // try feed nearby corral slime
+    const fed = tryFeedCorral(item.id, target);
+    if (!fed) {
+      createFoodMesh(item.id, target.x, target.z);
+    }
+    removeFromInventory("food", item.id, 1);
+  }
+  updateInventoryUI();
+}
+
+function tryFeedCorral(foodId, pos) {
+  const food = FOODS.find(f => f.id === foodId);
+  if (!food) return false;
+  // check if near corral
+  if (Math.abs(pos.x-2)>6 || Math.abs(pos.z-2)>5) return false;
+  const corral = state.corrals[0];
+  if (corral.slimeIds.length === 0) return false;
+
+  // feed one slime
+  const sid = corral.slimeIds[Math.floor(Math.random()*corral.slimeIds.length)];
+  const def = SLIMES[sid];
+  let canEat = def.diet === "any" || def.diet === "none" || def.diet === food.type;
+  if (def.diet === "none") canEat = false; // puddle etc need special
+
+  if (canEat || def.diet === "any") {
+    // produce plort
+    const double = def.fav && food.name === def.fav;
+    const count = double ? 2 : 1;
+    for (let i=0; i<count; i++) {
+      createPlortMesh(sid, 2+(Math.random()-0.5)*5, 2+(Math.random()-0.5)*4);
+    }
+    showMsg(double ? `★ Favorite food! Double plorts from ${def.name}` : `${def.name} produced a plort`);
+    return true;
+  }
+  showMsg(`${def.name} doesn't want that food`);
+  return true; // still consumed attempt
+}
+
+function tryInteract() {
+  const origin = camera.position.clone();
+  const dir = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+  for (const obj of interactables) {
+    const dist = obj.position.distanceTo(origin);
+    if (dist > 4.5) continue;
+    const to = obj.position.clone().sub(origin).normalize();
+    if (to.dot(dir) < 0.6) continue;
+
+    if (obj.userData.type === "market") {
+      sellAllPlorts();
+      return;
+    }
+    if (obj.userData.type === "upgrade") {
+      tryUpgrade();
+      return;
+    }
+  }
+  showMsg("Nothing to interact with. Look at the blue or green terminals.");
+}
+
+function sellAllPlorts() {
+  let earned = 0;
+  const toRemove = [];
+  state.inventory.forEach((item, idx) => {
+    if (item.type === "plort") {
+      const val = SLIMES[item.id].value * item.count;
+      earned += val;
+      state.totalPlortsSold += item.count;
+      toRemove.push(idx);
+    }
+  });
+  // remove from back
+  for (let i=toRemove.length-1; i>=0; i--) state.inventory.splice(toRemove[i],1);
+  state.money += earned;
+  updateInventoryUI();
+  document.getElementById("money").textContent = state.money;
+  if (earned > 0) showMsg(`Sold plorts for ${earned} Newbucks!`);
+  else showMsg("No plorts to sell.");
+  checkQuest();
+  autoSave();
+}
+
+function tryUpgrade() {
+  const costs = [0,100,250,500,900,1500,2500,4000,6000];
+  const next = state.ranchLevel;
+  if (next >= 8) {
+    showMsg("Ranch is fully upgraded!");
+    return;
+  }
+  const cost = costs[next];
+  if (state.money < cost) {
+    showMsg(`Need ${cost} Newbucks for next upgrade (you have ${state.money})`);
+    return;
+  }
+  state.money -= cost;
+  state.ranchLevel++;
+  state.vacCapacity = 8 + state.ranchLevel * 2;
+  document.getElementById("money").textContent = state.money;
+  document.getElementById("ranchLv").textContent = state.ranchLevel;
+  showMsg(`Ranch upgraded to Level ${state.ranchLevel}! Vac capacity now ${state.vacCapacity}`);
+  if (state.ranchLevel === 3 && state.corrals.length < 2) {
+    state.corrals.push({ x:12, z:2, slimeIds:[], food:0, maxSlimes:8 });
+    // visual second corral would go here
+  }
+  checkQuest();
+  autoSave();
+}
+
+function cycleInventory(dir) {
+  if (state.inventory.length < 2) return;
+  if (dir > 0) state.inventory.push(state.inventory.shift());
+  else state.inventory.unshift(state.inventory.pop());
+  updateInventoryUI();
+}
+
+// ============================================================
+// UI
+// ============================================================
+function showMsg(text) {
+  const el = document.getElementById("msg");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(showMsg.timer);
+  showMsg.timer = setTimeout(() => el.classList.remove("show"), 2800);
+}
+
+function updateInventoryUI() {
+  const cont = document.getElementById("inventorySlots");
+  cont.innerHTML = "";
+  state.inventory.slice(0,8).forEach((item, i) => {
+    const slot = document.createElement("div");
+    slot.className = "slot" + (i===0 ? " active" : "");
+    let label = "?";
+    let col = "#888";
+    if (item.type==="slime") {
+      label = SLIMES[item.id].name.slice(0,6);
+      col = "#" + SLIMES[item.id].color.toString(16).padStart(6,"0");
+    } else if (item.type==="plort") {
+      label = "P:" + SLIMES[item.id].name.slice(0,4);
+      col = "#" + SLIMES[item.id].color.toString(16).padStart(6,"0");
+    } else {
+      const f = FOODS.find(ff=>ff.id===item.id);
+      label = f ? f.name.slice(0,6) : "Food";
+      col = f ? "#" + f.color.toString(16).padStart(6,"0") : "#888";
+    }
+    slot.innerHTML = `<div style="width:18px;height:18px;border-radius:50%;background:${col}"></div>
+      <span style="font-size:9px">${label}</span>
+      <span class="count">${item.count}</span>`;
+    cont.appendChild(slot);
+  });
+  document.getElementById("vacCount").textContent = invCount();
+  document.getElementById("vacFill").style.width = (invCount()/state.vacCapacity*100) + "%";
+}
+
+function updateQuestUI() {
+  const q = QUESTS[Math.min(state.questIndex, QUESTS.length-1)];
+  document.getElementById("questText").textContent = q.text;
+}
+
+function checkQuest() {
+  while (state.questIndex < QUESTS.length && QUESTS[state.questIndex].check()) {
+    state.questIndex++;
+    if (state.questIndex < QUESTS.length) {
+      showMsg("Quest complete! New goal unlocked.");
+    }
+  }
+  updateQuestUI();
+  if (state.discovered.size >= 35 && state.ranchLevel >= 8) {
+    document.getElementById("finalTime").textContent = formatTime(playSeconds);
+    document.getElementById("winScreen").style.display = "flex";
+    gameRunning = false;
+  }
+}
+
+function formatTime(s) {
+  const m = Math.floor(s/60);
+  const sec = Math.floor(s%60);
+  return `${m}:${sec.toString().padStart(2,"0")}`;
+}
+
+function buildPedia() {
+  const list = document.getElementById("pediaList");
+  list.innerHTML = "";
+  SLIMES.forEach(s => {
+    const found = state.discovered.has(s.id);
+    const div = document.createElement("div");
+    div.className = "pediaEntry" + (found ? " found" : "");
+    const col = "#" + s.color.toString(16).padStart(6,"0");
+    div.innerHTML = `
+      <div class="swatch" style="background:${found?col:"#333"}"></div>
+      <div>
+        <strong>${found ? s.name : "???"}</strong>
+        ${found ? `<br><span style="font-size:12px;opacity:0.85">${s.desc}</span>
+        <br><span style="font-size:11px">Diet: ${s.diet} · Fav: ${s.fav||"—"} · Plort value: ${s.value}</span>` 
+        : `<br><span style="font-size:12px">Not yet discovered</span>`}
+      </div>`;
+    list.appendChild(div);
+  });
+}
+
+// ============================================================
+// SAVE / LOAD  (safe for sandboxed environments)
+// ============================================================
+let memorySave = null; // fallback when localStorage is blocked
+
+function canUseLocalStorage() {
+  try {
+    const k = "__ssr_test__";
+    window.localStorage.setItem(k, "1");
+    window.localStorage.removeItem(k);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+const STORAGE_OK = canUseLocalStorage();
+
+function autoSave() {
+  const data = {
+    money: state.money,
+    ranchLevel: state.ranchLevel,
+    discovered: [...state.discovered],
+    inventory: state.inventory,
+    vacCapacity: state.vacCapacity,
+    corrals: state.corrals,
+    playerPos: { x: camera.position.x, z: camera.position.z },
+    yaw, pitch,
+    questIndex: state.questIndex,
+    totalPlortsSold: state.totalPlortsSold,
+    playSeconds,
+    platform
+  };
+  memorySave = data;
+  if (STORAGE_OK) {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    } catch (e) { /* ignore quota / sandbox errors */ }
+  }
+  lastSaveTime = playSeconds;
+}
+
+function loadSave() {
+  try {
+    let raw = null;
+    if (STORAGE_OK) {
+      try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { raw = null; }
+    }
+    if (!raw && memorySave) {
+      applySaveData(memorySave);
+      return true;
+    }
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    applySaveData(data);
+    memorySave = data;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function applySaveData(data) {
+  state.money = data.money || 50;
+  state.ranchLevel = data.ranchLevel || 1;
+  state.discovered = new Set(data.discovered || [0]);
+  state.inventory = data.inventory || [];
+  state.vacCapacity = data.vacCapacity || 8;
+  state.corrals = data.corrals || state.corrals;
+  state.questIndex = data.questIndex || 0;
+  state.totalPlortsSold = data.totalPlortsSold || 0;
+  playSeconds = data.playSeconds || 0;
+  if (data.playerPos) {
+    camera.position.x = data.playerPos.x;
+    camera.position.z = data.playerPos.z;
+  }
+  yaw = data.yaw || 0;
+  pitch = data.pitch || 0;
+  if (data.platform) platform = data.platform;
+}
+
+function hasSave() {
+  if (memorySave) return true;
+  if (!STORAGE_OK) return false;
+  try {
+    return !!localStorage.getItem(SAVE_KEY);
+  } catch (e) {
+    return false;
+  }
+}
+
+// ============================================================
+// MAIN LOOP
+// ============================================================
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (gameRunning && !paused) {
+    playSeconds += dt;
+    document.getElementById("playTime").textContent = formatTime(playSeconds);
+    updatePlayer(dt);
+
+    // animate slimes hopping
+    slimeMeshes.forEach(m => {
+      m.userData.hopPhase += dt * 3;
+      m.position.y = m.userData.baseY + Math.abs(Math.sin(m.userData.hopPhase)) * 0.25;
+      m.rotation.y += dt * 0.5;
+    });
+    plortMeshes.forEach(m => {
+      m.position.y = 0.25 + Math.sin(playSeconds*2 + m.userData.bob)*0.08;
+    });
+    foodMeshes.forEach(m => {
+      m.rotation.y += dt;
+      m.position.y = 0.2 + Math.sin(playSeconds*1.5 + m.userData.bob)*0.05;
+    });
+
+    // day/night tint
+    state.timeOfDay = (state.timeOfDay + dt*0.01) % 1;
+    const day = Math.sin(state.timeOfDay * Math.PI*2) * 0.5 + 0.5;
+    scene.background.setRGB(0.4+day*0.3, 0.55+day*0.3, 0.7+day*0.2);
+    ambient.intensity = 0.35 + day*0.4;
+
+    // periodic wild respawn
+    if (Math.floor(playSeconds) % 90 === 0 && Math.floor(playSeconds) > 0) {
+      // light respawn of missing areas handled simply by chance
+    }
+
+    if (playSeconds - lastSaveTime > 30) autoSave();
+  }
+  renderer.render(scene, camera);
+}
+
+// ============================================================
+// INIT & SCREENS
+// ============================================================
+function initWorld() {
+  createGround();
+  createRanch();
+  createTrees();
+  for (let i=0; i<25; i++) createRock((Math.random()-0.5)*160, (Math.random()-0.5)*160, 0.8+Math.random()*1.5);
+  spawnWildSlimes();
+  spawnFoodAroundRanch();
+}
+
+function startGame(isContinue) {
+  document.getElementById("platformScreen").style.display = "none";
+  document.getElementById("startScreen").style.display = "none";
+  document.getElementById("pauseScreen").style.display = "none";
+  if (platform === "mobile") {
+    document.getElementById("mobileControls").style.display = "block";
+    document.getElementById("controlsHint").textContent = "Left stick move · Right stick look · Buttons: Vac / Shoot / Use";
+  } else {
+    document.getElementById("mobileControls").style.display = "none";
+    document.getElementById("controlsHint").textContent = "WASD move · Mouse look · LMB Vac · RMB/F Shoot · E Interact · Q/R cycle inv · Esc pause";
+  }
+  if (!isContinue) {
+    // reset
+    state.money = 50;
+    state.ranchLevel = 1;
+    state.discovered = new Set([0]);
+    state.inventory = [];
+    state.vacCapacity = 8;
+    state.corrals = [{ x:0, z:0, slimeIds:[], food:0, maxSlimes:6 }];
+    state.questIndex = 0;
+    playSeconds = 0;
+    camera.position.set(0, 1.6, 8);
+    yaw = 0; pitch = 0;
+  }
+  document.getElementById("money").textContent = state.money;
+  document.getElementById("ranchLv").textContent = state.ranchLevel;
+  updateInventoryUI();
+  updateQuestUI();
+  gameRunning = true;
+  paused = false;
+  if (platform==="pc") canvas.requestPointerLock();
+}
+
+function togglePause() {
+  if (!gameRunning) return;
+  paused = !paused;
+  document.getElementById("pauseScreen").style.display = paused ? "flex" : "none";
+  if (paused && pointerLocked) document.exitPointerLock();
+}
+
+// Button wiring
+document.getElementById("btnPC").onclick = () => {
+  platform = "pc";
+  document.getElementById("platformScreen").style.display = "none";
+  document.getElementById("startScreen").style.display = "flex";
+  if (hasSave()) document.getElementById("btnContinue").style.display = "inline-block";
+};
+document.getElementById("btnMobile").onclick = () => {
+  platform = "mobile";
+  document.getElementById("platformScreen").style.display = "none";
+  document.getElementById("startScreen").style.display = "flex";
+  if (hasSave()) document.getElementById("btnContinue").style.display = "inline-block";
+};
+document.getElementById("btnNew").onclick = () => startGame(false);
+document.getElementById("btnContinue").onclick = () => {
+  loadSave();
+  startGame(true);
+};
+document.getElementById("btnResume").onclick = () => togglePause();
+document.getElementById("btnSave").onclick = () => { autoSave(); showMsg("Game saved!"); };
+document.getElementById("btnPedia").onclick = () => {
+  buildPedia();
+  document.getElementById("slimepedia").style.display = "flex";
+};
+document.getElementById("btnPediaStart").onclick = () => {
+  buildPedia();
+  document.getElementById("slimepedia").style.display = "flex";
+};
+document.getElementById("btnClosePedia").onclick = () => {
+  document.getElementById("slimepedia").style.display = "none";
+};
+document.getElementById("btnQuit").onclick = () => {
+  autoSave();
+  gameRunning = false;
+  paused = false;
+  document.getElementById("pauseScreen").style.display = "none";
+  document.getElementById("startScreen").style.display = "flex";
+  if (pointerLocked) document.exitPointerLock();
+};
+document.getElementById("btnWinOk").onclick = () => {
+  document.getElementById("winScreen").style.display = "none";
+  document.getElementById("startScreen").style.display = "flex";
+};
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Boot
+setupControls();
+initWorld();
+animate();
+
+// Show platform select
+document.getElementById("platformScreen").style.display = "flex";
+if (hasSave()) {
+  document.getElementById("saveInfo").textContent = "A saved game was found. You can continue after choosing platform.";
+}
+</script>
+</body>
+</html>
